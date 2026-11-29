@@ -116,6 +116,17 @@ def cli(ctx, log_level, log_file, kubeconfig, timeout, uuid):
     if kubeconfig:
         os.environ['KUBECONFIG'] = kubeconfig
 
+    if uuid is not None:
+        previous_run_id = os.environ.get('VIRTBENCH_RUN_ID')
+        os.environ['VIRTBENCH_RUN_ID'] = uuid
+
+        @ctx.call_on_close
+        def restore_run_id():
+            if previous_run_id is None:
+                os.environ.pop('VIRTBENCH_RUN_ID', None)
+            else:
+                os.environ['VIRTBENCH_RUN_ID'] = previous_run_id
+
     os.environ['VIRTBENCH_COMMAND_ARGS'] = json.dumps(['virtbench'] + sys.argv[1:])
     
     # Initialize context (find repo root)
