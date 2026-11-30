@@ -145,7 +145,8 @@ def ensure_ssh_pod(ssh_pod: str, ssh_pod_ns: str, logger, timeout: int = 180) ->
     rc, _, _ = run_cmd(f"kubectl get pod {ssh_pod} -n {ssh_pod_ns}", timeout=15)
     if rc != 0:
         logger.info(f"Creating SSH helper pod {ssh_pod_ns}/{ssh_pod}...")
-        create_namespace(ssh_pod_ns, logger, timeout=20)
+        if not create_namespace(ssh_pod_ns, logger, timeout=20):
+            return False, False
         manifest = f"""apiVersion: v1
 kind: Pod
 metadata:
@@ -1039,7 +1040,8 @@ def main():
             # Step 1: Create namespaces
             print("[1/3] Creating namespaces...")
             for ns in namespaces:
-                create_namespace(ns, logger, timeout=60)
+                if not create_namespace(ns, logger, timeout=60):
+                    sys.exit(1)
 
             # Step 2: Deploy VMs
             print("[2/3] Deploying VMs...")

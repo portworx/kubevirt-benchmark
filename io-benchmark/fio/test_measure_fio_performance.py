@@ -187,7 +187,7 @@ class CompletionTests(unittest.TestCase):
                             mock.patch.object(fio, "check_placement", return_value=None), \
                             mock.patch.object(fio, "prepare_deployment", return_value=({}, None)), \
                             mock.patch.object(fio, "warn_existing_vms"), \
-                            mock.patch.object(fio, "create_namespaces_parallel"), \
+                            mock.patch.object(fio, "create_namespaces_parallel", return_value=["ns"]), \
                             mock.patch.object(fio, "apply_manifests", return_value=[]), \
                             mock.patch.object(fio, "collect_fio_results") as collect, \
                             mock.patch("builtins.print"):
@@ -195,6 +195,20 @@ class CompletionTests(unittest.TestCase):
                         self.assertEqual(func(args, ["ns"], config, self.ssh, mock.Mock()), 1)
                         self.assertEqual(wait.call_args.args[3], expected)
                         collect.assert_not_called()
+
+    def test_namespace_failure_stops_deploy_and_run_all(self):
+        args = SimpleNamespace(storage_class="test", vm_password="test", vm_name="vm")
+        config = {"rw": "read", "bs": "4k", "iodepth": 1, "numjobs": 1, "runtime": 10}
+        for action in (fio.action_deploy, fio.action_run_all):
+            with self.subTest(action=action.__name__), tempfile.TemporaryDirectory() as directory, \
+                    mock.patch.object(fio, "get_output_dir", return_value=directory), \
+                    mock.patch.object(fio, "prepare_deployment", return_value=({}, None)), \
+                    mock.patch.object(fio, "warn_existing_vms"), \
+                    mock.patch.object(fio, "create_namespaces_parallel", return_value=[]), \
+                    mock.patch.object(fio, "apply_manifests") as apply:
+                extra = (self.ssh,) if action == fio.action_run_all else ()
+                self.assertEqual(action(args, ["ns"], config, *extra, mock.Mock()), 1)
+                apply.assert_not_called()
 
     def test_timeout_argument_validation_and_default(self):
         for option, expected in [([], None), (["--fio-timeout", "42"], 42)]:

@@ -294,8 +294,6 @@ def create_namespace(namespace: str, logger: Optional[logging.Logger] = None,
                 ['create', 'namespace', namespace], check=False, logger=logger, timeout=timeout,
             )
         if code:
-            if "(AlreadyExists)" in (stderr or ""):
-                return True
             if logger:
                 logger.error(f"Failed to create namespace {namespace}: {stderr}")
             return False
