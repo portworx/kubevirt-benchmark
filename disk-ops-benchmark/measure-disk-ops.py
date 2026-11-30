@@ -24,7 +24,7 @@ from typing import Dict, List, Optional, Tuple
 # Reuse the shared SSH helper that runs `kubectl exec` into a persistent
 # sshpass-equipped pod (same approach as the FIO benchmark).
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from utils.common import ssh_exec_command
+from utils.common import create_namespace, ssh_exec_command
 
 # Constants
 DEFAULT_NAMESPACE_PREFIX = 'disk-ops'
@@ -145,7 +145,8 @@ def ensure_ssh_pod(ssh_pod: str, ssh_pod_ns: str, logger, timeout: int = 180) ->
     rc, _, _ = run_cmd(f"kubectl get pod {ssh_pod} -n {ssh_pod_ns}", timeout=15)
     if rc != 0:
         logger.info(f"Creating SSH helper pod {ssh_pod_ns}/{ssh_pod}...")
-        run_cmd(f"kubectl create namespace {ssh_pod_ns} --dry-run=client -o yaml | kubectl apply -f -", timeout=20)
+        if not create_namespace(ssh_pod_ns, logger, timeout=20):
+            return False, False
         manifest = f"""apiVersion: v1
 kind: Pod
 metadata:
@@ -201,13 +202,6 @@ def prepare_vm_yaml(template_path: str, vm_name: str, storage_class: str, vm_pas
         content = content.replace(placeholder, value)
 
     return content
-
-
-def create_namespace(namespace: str) -> bool:
-    """Create a namespace if it doesn't exist."""
-    cmd = f"kubectl create namespace {namespace} --dry-run=client -o yaml | kubectl apply -f -"
-    rc, _, _ = run_cmd(cmd)
-    return rc == 0
 
 
 def deploy_vm(namespace: str, vm_yaml: str, logger) -> bool:
@@ -1046,7 +1040,8 @@ def main():
             # Step 1: Create namespaces
             print("[1/3] Creating namespaces...")
             for ns in namespaces:
-                create_namespace(ns)
+                if not create_namespace(ns, logger, timeout=60):
+                    sys.exit(1)
 
             # Step 2: Deploy VMs
             print("[2/3] Deploying VMs...")

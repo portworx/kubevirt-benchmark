@@ -185,7 +185,8 @@ def run_kubectl_command(
     check: bool = True,
     capture_output: bool = True,
     timeout: Optional[int] = None,
-    logger: Optional[logging.Logger] = None
+    logger: Optional[logging.Logger] = None,
+    input_text: Optional[str] = None,
 ) -> Tuple[int, str, str]:
     """
     Execute a kubectl command with error handling.
@@ -196,6 +197,7 @@ def run_kubectl_command(
         capture_output: Capture stdout and stderr
         timeout: Command timeout in seconds
         logger: Logger instance for debug output
+        input_text: Optional text to pass on stdin
 
     Returns:
         Tuple of (return_code, stdout, stderr)
@@ -210,12 +212,14 @@ def run_kubectl_command(
         logger.debug(f"Executing: {' '.join(cmd)}")
 
     try:
+        input_kwargs = {"input": input_text} if input_text is not None else {}
         result = subprocess.run(
             cmd,
             capture_output=capture_output,
             text=True,
             timeout=timeout,
-            check=check
+            check=check,
+            **input_kwargs,
         )
         return result.returncode, result.stdout, result.stderr
     except subprocess.CalledProcessError as e:
@@ -232,7 +236,8 @@ def run_kubectl_command(
         raise
 
 
-def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None) -> bool:
+def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None,
+                     *, timeout: Optional[int] = None) -> bool:
     """
     Check if a namespace exists.
 
@@ -247,6 +252,7 @@ def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None) ->
         returncode, _, _ = run_kubectl_command(
             ['get', 'namespace', namespace],
             check=False,
+            timeout=timeout,
             logger=logger
         )
         return returncode == 0
@@ -256,7 +262,8 @@ def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None) ->
         return False
 
 
-def create_namespace(namespace: str, logger: Optional[logging.Logger] = None) -> bool:
+def create_namespace(namespace: str, logger: Optional[logging.Logger] = None,
+                     *, timeout: Optional[int] = None) -> bool:
     """
     Create a namespace if it doesn't exist.
 
@@ -267,13 +274,29 @@ def create_namespace(namespace: str, logger: Optional[logging.Logger] = None) ->
     Returns:
         True if created or already exists, False on error
     """
-    if namespace_exists(namespace, logger):
+    if namespace_exists(namespace, logger, timeout=timeout):
         if logger:
             logger.debug(f"Namespace {namespace} already exists")
         return True
 
+    run_id = os.environ.get('VIRTBENCH_RUN_ID')
+
     try:
-        run_kubectl_command(['create', 'namespace', namespace], logger=logger)
+        if run_id:
+            manifest = {"apiVersion": "v1", "kind": "Namespace",
+                        "metadata": {"name": namespace, "labels": {"virtbench.portworx.com/run-id": run_id}}}
+            code, _, stderr = run_kubectl_command(
+                ['create', '-f', '-'], check=False, logger=logger,
+                timeout=timeout, input_text=json.dumps(manifest),
+            )
+        else:
+            code, _, stderr = run_kubectl_command(
+                ['create', 'namespace', namespace], check=False, logger=logger, timeout=timeout,
+            )
+        if code:
+            if logger:
+                logger.error(f"Failed to create namespace {namespace}: {stderr}")
+            return False
         if logger:
             logger.info(f"Created namespace: {namespace}")
         return True

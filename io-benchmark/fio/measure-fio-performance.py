@@ -854,7 +854,9 @@ def action_deploy(args, namespaces, fio_config, logger) -> int:
     warn_existing_vms(namespaces, args.vm_name, logger)
 
     print("[2/3] Creating namespaces...")
-    create_namespaces_parallel(namespaces, batch_size=20, logger=logger)
+    ready = create_namespaces_parallel(namespaces, batch_size=20, logger=logger)
+    if len(ready) != len(namespaces):
+        return 1
 
     print("[3/3] Deploying FIO VMs...")
     failed = apply_manifests(args, namespaces, manifests, plan, logger)
@@ -1083,7 +1085,9 @@ def action_run_all(args, namespaces, fio_config, ssh_config, logger):
         print(f"ERROR: {e}")
         return 1
     warn_existing_vms(namespaces, args.vm_name, logger)
-    create_namespaces_parallel(namespaces, batch_size=20, logger=logger)
+    ready = create_namespaces_parallel(namespaces, batch_size=20, logger=logger)
+    if len(ready) != len(namespaces):
+        return 1
 
     # Step 2: Deploy VMs
     print("[2/4] Deploying FIO VMs...")
