@@ -48,6 +48,10 @@ This suite provides automated performance testing tools to measure and validate 
 | **Owner** | [@sayalasomayajula-px](https://github.com/sayalasomayajula-px) | Repository maintenance, CI issues, releases |
 | **Owner** | [@bnagar-px](https://github.com/bnagar-px) | Repository maintenance, CI issues, releases |
 | **Owner** | [@adityadani](https://github.com/adityadani) | Repository maintenance, CI issues, releases |
+| **Owner** | [@ppandey-px](https://github.com/ppandey-px) | Repository maintenance, CI issues, releases |
+| **Owner** | [@sn-px](https://github.com/sn-px) | Repository maintenance, CI issues, releases |
+| **Owner** | [@bhavana-ar](https://github.com/bhavana-ar) | Repository maintenance, CI issues, releases |
+| **Owner** | [@px-kannavarapu](https://github.com/px-kannavarapu) | Repository maintenance, CI issues, releases |
 
 For questions about this project, please reach out to any of the maintainers above.
 
