@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+from virtbench.utils.k8s_validation import is_valid_label_value
 from virtbench.common import find_repo_root
 from virtbench.commands import (
     datasource_clone,
@@ -45,6 +46,12 @@ class Context:
             raise click.Abort()
 
 
+def validate_run_id(ctx, param, value):
+    if value is not None and not is_valid_label_value(value):
+        raise click.BadParameter("must be 1-63 letters, digits, dots, underscores, or dashes and start and end with a letter or digit")
+    return value
+
+
 @click.group(context_settings={'help_option_names': ['-h', '--help']})
 @click.version_option(version='2.0.0', prog_name='virtbench')
 @click.option('--log-level',
@@ -60,8 +67,8 @@ class Context:
 @click.option('--timeout', 
               default='4h',
               help='Benchmark timeout (default: 4h)')
-@click.option('--uuid', 
-              help='Benchmark UUID (auto-generated if not specified)')
+@click.option('--uuid', callback=validate_run_id,
+              help='Execution ID for workload namespace labels')
 @click.pass_context
 def cli(ctx, log_level, log_file, kubeconfig, timeout, uuid):
     """
@@ -103,7 +110,7 @@ def cli(ctx, log_level, log_file, kubeconfig, timeout, uuid):
       --log-file           Log file path (auto-generated if not specified)
       --kubeconfig         Path to kubeconfig file
       --timeout            Benchmark timeout (default: 4h)
-      --uuid               Benchmark UUID (auto-generated if not specified)
+      --uuid               Execution ID for workload namespace labels
     """
     # Create context object
     ctx.obj = Context()
@@ -115,6 +122,17 @@ def cli(ctx, log_level, log_file, kubeconfig, timeout, uuid):
 
     if kubeconfig:
         os.environ['KUBECONFIG'] = kubeconfig
+
+    previous_run_id = os.environ.pop('VIRTBENCH_RUN_ID', None)
+    if uuid is not None:
+        os.environ['VIRTBENCH_RUN_ID'] = uuid
+
+    @ctx.call_on_close
+    def restore_run_id():
+        if previous_run_id is None:
+            os.environ.pop('VIRTBENCH_RUN_ID', None)
+        else:
+            os.environ['VIRTBENCH_RUN_ID'] = previous_run_id
 
     os.environ['VIRTBENCH_COMMAND_ARGS'] = json.dumps(['virtbench'] + sys.argv[1:])
     

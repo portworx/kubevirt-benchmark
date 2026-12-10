@@ -185,7 +185,8 @@ def run_kubectl_command(
     check: bool = True,
     capture_output: bool = True,
     timeout: Optional[int] = None,
-    logger: Optional[logging.Logger] = None
+    logger: Optional[logging.Logger] = None,
+    input_text: Optional[str] = None,
 ) -> Tuple[int, str, str]:
     """
     Execute a kubectl command with error handling.
@@ -196,6 +197,7 @@ def run_kubectl_command(
         capture_output: Capture stdout and stderr
         timeout: Command timeout in seconds
         logger: Logger instance for debug output
+        input_text: Optional text to pass on stdin
 
     Returns:
         Tuple of (return_code, stdout, stderr)
@@ -210,12 +212,14 @@ def run_kubectl_command(
         logger.debug(f"Executing: {' '.join(cmd)}")
 
     try:
+        input_kwargs = {"input": input_text} if input_text is not None else {}
         result = subprocess.run(
             cmd,
             capture_output=capture_output,
             text=True,
             timeout=timeout,
-            check=check
+            check=check,
+            **input_kwargs,
         )
         return result.returncode, result.stdout, result.stderr
     except subprocess.CalledProcessError as e:
@@ -232,7 +236,8 @@ def run_kubectl_command(
         raise
 
 
-def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None) -> bool:
+def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None,
+                     *, timeout: Optional[int] = None) -> bool:
     """
     Check if a namespace exists.
 
@@ -247,6 +252,7 @@ def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None) ->
         returncode, _, _ = run_kubectl_command(
             ['get', 'namespace', namespace],
             check=False,
+            timeout=timeout,
             logger=logger
         )
         return returncode == 0
@@ -256,7 +262,8 @@ def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None) ->
         return False
 
 
-def create_namespace(namespace: str, logger: Optional[logging.Logger] = None) -> bool:
+def create_namespace(namespace: str, logger: Optional[logging.Logger] = None,
+                     *, run_id: Optional[str] = None, timeout: Optional[int] = None) -> bool:
     """
     Create a namespace if it doesn't exist.
 
@@ -267,13 +274,23 @@ def create_namespace(namespace: str, logger: Optional[logging.Logger] = None) ->
     Returns:
         True if created or already exists, False on error
     """
-    if namespace_exists(namespace, logger):
+    if namespace_exists(namespace, logger, timeout=timeout):
         if logger:
             logger.debug(f"Namespace {namespace} already exists")
         return True
 
     try:
-        run_kubectl_command(['create', 'namespace', namespace], logger=logger)
+        if run_id:
+            manifest = {
+                "apiVersion": "v1",
+                "kind": "Namespace",
+                "metadata": {"name": namespace, "labels": {"virtbench.portworx.com/run-id": run_id}},
+            }
+            run_kubectl_command(
+                ['create', '-f', '-'], logger=logger, timeout=timeout, input_text=json.dumps(manifest)
+            )
+        else:
+            run_kubectl_command(['create', 'namespace', namespace], logger=logger, timeout=timeout)
         if logger:
             logger.info(f"Created namespace: {namespace}")
         return True
@@ -284,7 +301,8 @@ def create_namespace(namespace: str, logger: Optional[logging.Logger] = None) ->
 
 
 def create_namespaces_parallel(namespaces: List[str], batch_size: int = 20,
-                               logger: Optional[logging.Logger] = None) -> List[str]:
+                               logger: Optional[logging.Logger] = None,
+                               run_id: Optional[str] = None) -> List[str]:
     """
     Create multiple namespaces in parallel batches.
 
@@ -305,7 +323,7 @@ def create_namespaces_parallel(namespaces: List[str], batch_size: int = 20,
     failed = []
 
     with ThreadPoolExecutor(max_workers=batch_size) as executor:
-        futures = {executor.submit(create_namespace, ns, logger): ns for ns in namespaces}
+        futures = {executor.submit(create_namespace, ns, logger, run_id=run_id): ns for ns in namespaces}
 
         for future in as_completed(futures):
             ns = futures[future]
