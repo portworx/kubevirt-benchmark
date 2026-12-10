@@ -24,7 +24,7 @@ from typing import Dict, List, Optional, Tuple
 # Reuse the shared SSH helper that runs `kubectl exec` into a persistent
 # sshpass-equipped pod (same approach as the FIO benchmark).
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from utils.common import ssh_exec_command
+from utils.common import create_namespace as create_workload_namespace, ssh_exec_command
 
 # Constants
 DEFAULT_NAMESPACE_PREFIX = 'disk-ops'
@@ -145,6 +145,7 @@ def ensure_ssh_pod(ssh_pod: str, ssh_pod_ns: str, logger, timeout: int = 180) ->
     rc, _, _ = run_cmd(f"kubectl get pod {ssh_pod} -n {ssh_pod_ns}", timeout=15)
     if rc != 0:
         logger.info(f"Creating SSH helper pod {ssh_pod_ns}/{ssh_pod}...")
+        # The SSH helper namespace is shared across runs.
         run_cmd(f"kubectl create namespace {ssh_pod_ns} --dry-run=client -o yaml | kubectl apply -f -", timeout=20)
         manifest = f"""apiVersion: v1
 kind: Pod
@@ -1045,8 +1046,12 @@ def main():
         if args.create_vms:
             # Step 1: Create namespaces
             print("[1/3] Creating namespaces...")
+            run_id = os.environ.get('VIRTBENCH_RUN_ID')
             for ns in namespaces:
-                create_namespace(ns)
+                if run_id:
+                    create_workload_namespace(ns, logger, run_id=run_id, timeout=60)
+                else:
+                    create_namespace(ns)
 
             # Step 2: Deploy VMs
             print("[2/3] Deploying VMs...")
