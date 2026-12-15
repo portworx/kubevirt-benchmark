@@ -44,7 +44,7 @@ from utils.common import (
     setup_logging, run_kubectl_command, create_namespace, create_namespaces_parallel,
     delete_namespace, cleanup_test_namespaces, confirm_cleanup,
     print_cleanup_summary, get_vm_disk_count, get_vmi_ip, get_pvc_status,
-    ssh_exec_command,
+    ssh_exec_command, rollback_created_namespaces,
 )
 from utils.vm_placement import (
     DEFAULT_EXCLUDE_LABEL, get_vm_template_info, get_eligible_nodes, plan_balanced_placement,
@@ -162,7 +162,7 @@ Examples:
     parser.add_argument('--disks-per-vm', type=str, default='auto',
                         help='Disks per VM for results folder name (default: auto-detect from first VM, fallback: 1-disk)')
     parser.add_argument('--save-results', action='store_true', help='Save results to JSON/CSV')
-    parser.add_argument('--cleanup', action='store_true', help='Delete VMs after test (for run-all action)')
+    parser.add_argument('--cleanup', action='store_true', help='Roll back failed namespace setup and delete VMs after run-all')
 
     # Collection settings
     parser.add_argument('--collect-retries', type=int, default=8, help='Max retries for collecting results')
@@ -835,6 +835,23 @@ def check_placement(args, namespaces, plan: Optional[Dict[str, Dict]], logger,
     return report
 
 
+def prepare_namespaces(args, namespaces, logger):
+    created = {} if args.cleanup else None
+    ready = []
+    try:
+        ready = create_namespaces_parallel(
+            namespaces, batch_size=20, logger=logger,
+            run_id=os.environ.get('VIRTBENCH_RUN_ID'), created=created,
+        )
+        failed = sorted(set(namespaces) - set(ready))
+        if failed:
+            logger.error("Failed to prepare namespaces: %s", ", ".join(failed))
+        return not failed
+    finally:
+        if args.cleanup and set(ready) != set(namespaces):
+            rollback_created_namespaces(created, logger)
+
+
 def action_deploy(args, namespaces, fio_config, logger) -> int:
     """Deploy VMs with FIO pre-configured. Returns the exit code."""
     print("\n" + "=" * 60)
@@ -854,7 +871,8 @@ def action_deploy(args, namespaces, fio_config, logger) -> int:
     warn_existing_vms(namespaces, args.vm_name, logger)
 
     print("[2/3] Creating namespaces...")
-    create_namespaces_parallel(namespaces, batch_size=20, logger=logger)
+    if not prepare_namespaces(args, namespaces, logger):
+        return 1
 
     print("[3/3] Deploying FIO VMs...")
     failed = apply_manifests(args, namespaces, manifests, plan, logger)
@@ -1083,7 +1101,8 @@ def action_run_all(args, namespaces, fio_config, ssh_config, logger):
         print(f"ERROR: {e}")
         return 1
     warn_existing_vms(namespaces, args.vm_name, logger)
-    create_namespaces_parallel(namespaces, batch_size=20, logger=logger)
+    if not prepare_namespaces(args, namespaces, logger):
+        return 1
 
     # Step 2: Deploy VMs
     print("[2/4] Deploying FIO VMs...")

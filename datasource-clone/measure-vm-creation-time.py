@@ -331,7 +331,7 @@ def ensure_namespaces(start: int, end: int, prefix: str, batch_size: int, logger
     namespaces = [f"{prefix}-{i}" for i in range(start, end + 1)]
 
     # Create namespaces in parallel
-    successful = create_namespaces_parallel(namespaces, batch_size, logger)
+    successful = create_namespaces_parallel(namespaces, batch_size, logger, run_id=os.environ.get('VIRTBENCH_RUN_ID'))
 
     if len(successful) != len(namespaces):
         failed = set(namespaces) - set(successful)

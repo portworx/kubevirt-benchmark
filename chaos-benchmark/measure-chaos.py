@@ -748,10 +748,9 @@ def main():
     logger.info(f"Concurrency: {args.concurrency}")
 
     # Create namespace
-    if not namespace_exists(args.namespace, logger):
-        if not create_namespace(args.namespace, logger):
-            logger.error(f"Failed to create namespace {args.namespace}")
-            sys.exit(1)
+    if not create_namespace(args.namespace, logger, run_id=os.environ.get('VIRTBENCH_RUN_ID')):
+        logger.error(f"Failed to prepare namespace {args.namespace}")
+        sys.exit(1)
 
     # Initialize tracking
     start_time = time.time()

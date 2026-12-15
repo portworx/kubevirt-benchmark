@@ -795,7 +795,7 @@ def main():
 
         # Create namespaces
         logger.info(f"\nCreating {len(namespaces)} namespaces...")
-        successful_ns = create_namespaces_parallel(namespaces, 20, logger)
+        successful_ns = create_namespaces_parallel(namespaces, 20, logger, run_id=os.environ.get('VIRTBENCH_RUN_ID'))
 
         if len(successful_ns) < len(namespaces):
             logger.error(f"Failed to create all namespaces. Created: {len(successful_ns)}/{len(namespaces)}")

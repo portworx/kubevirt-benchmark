@@ -185,7 +185,8 @@ def run_kubectl_command(
     check: bool = True,
     capture_output: bool = True,
     timeout: Optional[int] = None,
-    logger: Optional[logging.Logger] = None
+    logger: Optional[logging.Logger] = None,
+    input_text: Optional[str] = None,
 ) -> Tuple[int, str, str]:
     """
     Execute a kubectl command with error handling.
@@ -196,6 +197,7 @@ def run_kubectl_command(
         capture_output: Capture stdout and stderr
         timeout: Command timeout in seconds
         logger: Logger instance for debug output
+        input_text: Optional text to pass on stdin
 
     Returns:
         Tuple of (return_code, stdout, stderr)
@@ -210,12 +212,14 @@ def run_kubectl_command(
         logger.debug(f"Executing: {' '.join(cmd)}")
 
     try:
+        input_kwargs = {"input": input_text} if input_text is not None else {}
         result = subprocess.run(
             cmd,
             capture_output=capture_output,
             text=True,
             timeout=timeout,
-            check=check
+            check=check,
+            **input_kwargs,
         )
         return result.returncode, result.stdout, result.stderr
     except subprocess.CalledProcessError as e:
@@ -256,35 +260,122 @@ def namespace_exists(namespace: str, logger: Optional[logging.Logger] = None) ->
         return False
 
 
-def create_namespace(namespace: str, logger: Optional[logging.Logger] = None) -> bool:
-    """
-    Create a namespace if it doesn't exist.
+def _namespace_for_creation(namespace, timeout, logger):
+    attempts = 0
+    deadline = None
+    while True:
+        remaining = deadline - time.monotonic() if deadline is not None else None
+        if remaining is not None and remaining <= 0:
+            raise TimeoutError(f"Timed out waiting for namespace {namespace} to finish terminating")
+        try:
+            code, output, stderr = run_kubectl_command(
+                ['get', 'namespace', namespace, '--ignore-not-found', '-o', 'json'],
+                check=False, timeout=min(timeout, remaining) if remaining is not None else timeout,
+            )
+            if code:
+                raise RuntimeError(stderr.strip() or "kubectl lookup failed")
+            obj = json.loads(output) if output.strip() else None
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            attempts += 1
+            if logger:
+                logger.warning("Namespace %s lookup failed (%s/3): %s", namespace, attempts, error)
+            if attempts == 3:
+                raise
+            delay = min(1, max(0, deadline - time.monotonic())) if deadline is not None else 1
+            time.sleep(delay)
+            continue
 
-    Args:
-        namespace: Namespace name
-        logger: Logger instance
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError(f"Timed out waiting for namespace {namespace} to finish terminating")
+        if obj is None:
+            return None
+        if not (obj['metadata'].get('deletionTimestamp') or obj.get('status', {}).get('phase') == 'Terminating'):
+            return obj
 
-    Returns:
-        True if created or already exists, False on error
-    """
-    if namespace_exists(namespace, logger):
-        if logger:
-            logger.debug(f"Namespace {namespace} already exists")
-        return True
+        attempts = 0
+        if deadline is None:
+            wait_timeout = int(os.environ.get('VIRTBENCH_NAMESPACE_WAIT_TIMEOUT', '300'))
+            deadline = time.monotonic() + wait_timeout
+            if logger:
+                logger.info("Waiting up to %ss for namespace %s to finish terminating", wait_timeout, namespace)
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
 
+
+def create_namespace(namespace: str, logger: Optional[logging.Logger] = None,
+                     *, run_id: Optional[str] = None, timeout: Optional[int] = None,
+                     created: Optional[dict] = None, reuse_on_conflict: bool = False) -> bool:
+    """Ensure a namespace exists and optionally record the UID from a successful create."""
+    if timeout is None:
+        timeout = 30
     try:
-        run_kubectl_command(['create', 'namespace', namespace], logger=logger)
+        obj = _namespace_for_creation(namespace, timeout, logger)
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as error:
         if logger:
-            logger.info(f"Created namespace: {namespace}")
+            logger.error("Failed to look up namespace %s: %s", namespace, error)
+        return False
+
+    label = "virtbench.portworx.com/run-id"
+    if obj is not None:
+        previous_id = (obj['metadata'].get('labels') or {}).get(label)
+        if logger and run_id and previous_id != run_id:
+            logger.warning("Reusing namespace %s for run %s (existing run ID: %s)",
+                           namespace, run_id, previous_id or "unset")
         return True
-    except Exception as e:
+
+    args = ['create', 'namespace', namespace]
+    manifest = None
+    if run_id:
+        args = ['create', '-f', '-']
+        manifest = json.dumps({
+            "apiVersion": "v1",
+            "kind": "Namespace",
+            "metadata": {"name": namespace, "labels": {label: run_id}},
+        })
+    if created is not None:
+        args.extend(['-o', 'json'])
+    try:
+        code, output, stderr = run_kubectl_command(
+            args, check=False, logger=logger, timeout=timeout, input_text=manifest,
+        )
+        if code:
+            if reuse_on_conflict and "(AlreadyExists)" in stderr:
+                if _namespace_for_creation(namespace, timeout, logger) is not None:
+                    return True
+            if logger:
+                logger.error("Failed to create namespace %s: %s", namespace, stderr.strip())
+            return False
+        if created is not None:
+            uid = json.loads(output)['metadata']['uid']
+            if not uid:
+                raise ValueError("create response is missing a namespace UID")
+            created[namespace] = uid
         if logger:
-            logger.error(f"Failed to create namespace {namespace}: {e}")
+            logger.info("Created namespace: %s", namespace)
+        return True
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
+        if logger:
+            logger.error("Failed to create namespace %s: %s", namespace, error)
         return False
 
 
+def rollback_created_namespaces(created, logger):
+    """Request deletion of namespaces by name and UID after failed setup."""
+    for namespace, uid in created.items():
+        options = {"apiVersion": "v1", "kind": "DeleteOptions", "preconditions": {"uid": uid}}
+        try:
+            code, _, stderr = run_kubectl_command(
+                ['delete', '--raw', f'/api/v1/namespaces/{namespace}', '-f', '-'],
+                input_text=json.dumps(options), check=False, timeout=30, logger=logger,
+            )
+            if code and '(NotFound)' not in stderr:
+                logger.error("Could not roll back namespace %s: %s", namespace, stderr)
+        except (OSError, subprocess.SubprocessError) as error:
+            logger.error("Could not roll back namespace %s: %s", namespace, error)
+
+
 def create_namespaces_parallel(namespaces: List[str], batch_size: int = 20,
-                               logger: Optional[logging.Logger] = None) -> List[str]:
+                               logger: Optional[logging.Logger] = None,
+                               *, run_id: Optional[str] = None, created: Optional[dict] = None) -> List[str]:
     """
     Create multiple namespaces in parallel batches.
 
@@ -305,7 +396,10 @@ def create_namespaces_parallel(namespaces: List[str], batch_size: int = 20,
     failed = []
 
     with ThreadPoolExecutor(max_workers=batch_size) as executor:
-        futures = {executor.submit(create_namespace, ns, logger): ns for ns in namespaces}
+        futures = {
+            executor.submit(create_namespace, ns, logger, run_id=run_id, created=created): ns
+            for ns in namespaces
+        }
 
         for future in as_completed(futures):
             ns = futures[future]
