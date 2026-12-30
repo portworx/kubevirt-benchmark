@@ -10,7 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from virtbench.common import find_repo_root
+from virtbench.common import find_repo_root, normalize_log_level
 from virtbench.commands import (
     datasource_clone,
     migration,
@@ -29,7 +29,7 @@ class Context:
     """Global context for sharing state between commands"""
     
     def __init__(self):
-        self.log_level = 'info'
+        self.log_level = 'INFO'
         self.log_file = None
         self.kubeconfig = None
         self.timeout = '4h'
@@ -107,7 +107,8 @@ def cli(ctx, log_level, log_file, kubeconfig, timeout, uuid):
     """
     # Create context object
     ctx.obj = Context()
-    ctx.obj.log_level = log_level.lower()
+    # Canonical script-level name (warn -> WARNING); wrappers forward it as-is
+    ctx.obj.log_level = normalize_log_level(log_level)
     ctx.obj.log_file = log_file
     ctx.obj.kubeconfig = kubeconfig
     ctx.obj.timeout = timeout

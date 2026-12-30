@@ -11,6 +11,35 @@ from rich.panel import Panel
 
 console = Console()
 
+# Log levels accepted by the underlying benchmark scripts
+SCRIPT_LOG_LEVELS = ('DEBUG', 'INFO', 'WARNING', 'ERROR')
+
+
+def normalize_log_level(level: str) -> str:
+    """
+    Normalize a CLI log level to the name the benchmark scripts accept.
+
+    The root CLI accepts debug/info/warn/error while the underlying scripts
+    take DEBUG/INFO/WARNING/ERROR, so 'warn' (any case) maps to 'WARNING'.
+
+    Args:
+        level: Log level as accepted by the CLI (any case)
+
+    Returns:
+        Canonical script-level name (one of SCRIPT_LOG_LEVELS)
+
+    Raises:
+        ValueError: If the level is not a recognized log level
+    """
+    normalized = str(level).strip().upper()
+    if normalized == 'WARN':
+        normalized = 'WARNING'
+    if normalized not in SCRIPT_LOG_LEVELS:
+        raise ValueError(
+            f"Invalid log level: {level!r} (choose from {', '.join(SCRIPT_LOG_LEVELS)})"
+        )
+    return normalized
+
 
 def find_repo_root() -> Path:
     """

@@ -60,7 +60,7 @@ def validate_cluster(ctx, **kwargs):
     
     # Map CLI args to Python script args
     python_args = {
-        'log-level': ctx.obj.log_level.upper(),
+        'log-level': ctx.obj.log_level,
         'datasource': kwargs['datasource'],
         'datasource-namespace': kwargs['datasource_namespace'],
         'ssh-pod': kwargs['ssh_pod'],

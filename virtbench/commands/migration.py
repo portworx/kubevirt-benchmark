@@ -160,7 +160,7 @@ def migration(ctx, **kwargs):
         'ssh-pod': kwargs['ssh_pod'],
         'ssh-pod-ns': kwargs['ssh_pod_ns'],
         'results-folder': kwargs['results_folder'],
-        'log-level': ctx.obj.log_level.upper(),
+        'log-level': ctx.obj.log_level,
     }
 
     # Add boolean flags

@@ -43,8 +43,8 @@ console = Console()
 @click.option('--storage-driver', default=None,
               help='Storage driver label for results path (for example: portworx-3.6, ceph)')
 @click.option('--log-file', type=click.Path(), help='Log file path (auto-generated if not specified)')
-@click.option('--log-level', default='INFO', type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR']),
-              help='Logging level')
+@click.option('--log-level', default=None, type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR']),
+              help='Logging level (default: the global --log-level)')
 @click.pass_context
 def chaos_benchmark(ctx, **kwargs):
     """
@@ -87,7 +87,7 @@ def chaos_benchmark(ctx, **kwargs):
         python_args = {
             'namespace': kwargs['namespace'],
             'concurrency': kwargs['concurrency'],
-            'log-level': kwargs['log_level'],
+            'log-level': kwargs['log_level'] or ctx.obj.log_level,
             'cleanup-only': True,
         }
         if kwargs.get('log_file'):
@@ -142,7 +142,7 @@ def chaos_benchmark(ctx, **kwargs):
         'scheduling-timeout': kwargs['scheduling_timeout'],
         'vm-timeout': kwargs['vm_timeout'],
         'max-create-retries': kwargs['max_create_retries'],
-        'log-level': kwargs['log_level'],
+        'log-level': kwargs['log_level'] or ctx.obj.log_level,
     }
 
     # Add skip flags

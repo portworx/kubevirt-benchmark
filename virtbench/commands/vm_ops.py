@@ -118,7 +118,7 @@ def vm_ops():
 def drain_nodes(ctx, **kwargs):
     """Drain Kubernetes nodes and measure drain time."""
     print_banner("VM-Ops: Drain Nodes")
-    args = {'nodes': list(kwargs['nodes']), 'log-level': ctx.obj.log_level.upper()}
+    args = {'nodes': list(kwargs['nodes']), 'log-level': ctx.obj.log_level}
     for k in ('timeout', 'grace_period', 'wait_between'):
         if kwargs[k] is not None:
             args[k.replace('_', '-')] = kwargs[k]
@@ -175,7 +175,7 @@ def vm_snapshot(ctx, **kwargs):
         'start': kwargs['start'],
         'end': kwargs['end'],
         'vm-name': kwargs['vm_name'],
-        'log-level': ctx.obj.log_level.upper(),
+        'log-level': ctx.obj.log_level,
     }
     for k in ('batch_size', 'interval', 'concurrency', 'snapshot_prefix'):
         if kwargs[k] is not None:
@@ -210,7 +210,7 @@ def run_blkdiscard(ctx, **kwargs):
         'start': kwargs['start'],
         'end': kwargs['end'],
         'vm-name': kwargs['vm_name'],
-        'log-level': ctx.obj.log_level.upper(),
+        'log-level': ctx.obj.log_level,
     }
     if kwargs['disks']:
         args['disks'] = list(kwargs['disks'])
@@ -247,7 +247,7 @@ def run_blkdiscard(ctx, **kwargs):
 def power_toggle_vms(ctx, **kwargs):
     """Power VMs on or off (--action {on,off})."""
     print_banner(f"VM-Ops: Power {kwargs['action'].upper()} VMs")
-    args = {'action': kwargs['action'], 'log-level': ctx.obj.log_level.upper()}
+    args = {'action': kwargs['action'], 'log-level': ctx.obj.log_level}
     for k in ('node', 'percentage', 'namespace_prefix', 'start', 'end',
              'vm_name', 'vm_list_file', 'concurrency', 'wait_timeout'):
         if kwargs[k] is not None:
