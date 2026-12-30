@@ -122,7 +122,7 @@ def failure_recovery(ctx, **kwargs):
         'ssh-pod': kwargs['ssh_pod'],
         'ssh-pod-namespace': kwargs['ssh_pod_namespace'],
         'results-folder': kwargs['results_folder'],
-        'log-level': ctx.obj.log_level.upper(),
+        'log-level': ctx.obj.log_level,
     }
 
     # Add boolean flags

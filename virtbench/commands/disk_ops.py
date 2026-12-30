@@ -45,9 +45,9 @@ console = Console()
 @click.option('--disk-type', default=None, help='Disk type label for results folder (default: <disks>-disk)')
 @click.option('--cleanup', is_flag=True, help='Remove hotplugged disks (and created VMs) after test')
 @click.option('--log-file', type=click.Path(), help='Log file path (auto-generated if not specified)')
-@click.option('--log-level', default='INFO',
+@click.option('--log-level', default=None,
               type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR']),
-              help='Logging level')
+              help='Logging level (default: the global --log-level)')
 @click.pass_context
 def disk_ops(ctx, **kwargs):
     """
@@ -126,7 +126,7 @@ def disk_ops(ctx, **kwargs):
         'results-dir': kwargs['results_dir'],
         'px-version': kwargs['px_version'],
         'disk-type': kwargs['disk_type'],
-        'log-level': kwargs['log_level'],
+        'log-level': kwargs['log_level'] or ctx.obj.log_level,
     }
 
     # Log file: explicit > global context > auto-generated timestamped file

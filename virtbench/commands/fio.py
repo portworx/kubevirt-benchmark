@@ -65,8 +65,9 @@ console = Console()
 @click.option('--vm-user', default='cloud-user', help='VM SSH user')
 @click.option('--vm-password', default='changeme', help='VM SSH password')
 @click.option('--log-file', type=click.Path(), help='Log file path')
-@click.option('--log-level', default='INFO',
-              type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR']))
+@click.option('--log-level', default=None,
+              type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR']),
+              help='Logging level (default: the global --log-level)')
 @click.pass_context
 def fio(ctx, **kwargs):
     """
@@ -178,7 +179,7 @@ def fio(ctx, **kwargs):
     cmd.extend(['--results-dir', kwargs['results_dir']])
     cmd.extend(['--storage-driver', kwargs['storage_driver']])
     cmd.extend(['--disks-per-vm', kwargs['disks_per_vm']])
-    cmd.extend(['--log-level', kwargs['log_level']])
+    cmd.extend(['--log-level', kwargs['log_level'] or ctx.obj.log_level])
 
     # Collection settings
     cmd.extend(['--collect-retries', str(kwargs['collect_retries'])])

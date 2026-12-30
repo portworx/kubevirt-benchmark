@@ -58,8 +58,9 @@ console = Console()
 @click.option('--vm-password', default='Password1', help='VM SSH password')
 # Execution parameters
 @click.option('--concurrency', '-c', type=int, default=20, help='Max concurrent operations')
-@click.option('--log-level', default='INFO',
-              type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR']))
+@click.option('--log-level', default=None,
+              type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR']),
+              help='Logging level (default: the global --log-level)')
 @click.option('--log-file', type=click.Path(), help='Log file path')
 @click.pass_context
 def elbencho(ctx, **kwargs):
@@ -195,7 +196,7 @@ def elbencho(ctx, **kwargs):
 
     # Execution parameters
     cmd.extend(['--concurrency', str(kwargs['concurrency'])])
-    cmd.extend(['--log-level', kwargs['log_level']])
+    cmd.extend(['--log-level', kwargs['log_level'] or ctx.obj.log_level])
     if kwargs['log_file']:
         cmd.extend(['--log-file', kwargs['log_file']])
 
